@@ -37,6 +37,14 @@ Select the **source language** of your book or subtitles. The active dictionarie
 4. Under **Word types to extract**, choose nouns, verbs, adjectives and/or adverbs (all four are on by default). German word types come from the sentence, so dictionaries without grammatical labels work automatically. Select a minimum occurrence count and click **Extract vocabulary**. Re-extract after changing filters. The count uses the entire file, but the example and its location stay fixed at the first match. Search, sort and select the words to export. Click a word to preview the card, edit glosses or mark it known. Review edits are temporary; export before changing languages or closing the page.
 5. Name your deck, **Export APKG** and open it in Anki. Japanese and German have separate note types and stable identifiers. Existing Japanese IDs are preserved. Reimport behavior depends on Anki’s merge settings. For TSV, map the eight fields (Word, Reading, Definition, Sentence, Part of speech, Source, Occurrences, Dictionary) and enable HTML.
 
+## Filter by vocabulary level
+
+After extraction, use **JLPT level** (Japanese N5 → N1) or **CEFR level** (German A1 → C2) in **Vocabulary review**. Choose **N2** or **C1** for that exact band, not that level and above. Each option shows its word count. The level appears under each headword; frequency still counts occurrences in your input.
+
+The level filter limits **both review and APKG/TSV export**. Switching levels keeps your edits and checkboxes. Choose **All levels** to return to the full list. Search only narrows the displayed results; **Select results** and **Deselect results** affect matching rows. The selected card count is the number that will be exported.
+
+Both lists are included offline. They are **estimates**, not official exam lists. Japanese uses OpenJLPT spelling/reading pairs. German uses a subtitle-frequency and model-assisted CEFR list matched to lowercase dictionary forms. Coverage varies, especially at C2. **Unlisted** means no match, not advanced vocabulary. See [data sources, changes and licenses](levels/README.md).
+
 ## Language analysis
 
 - **German:** [spaCy’s `de_core_news_sm`](https://spacy.io/models/de#de_core_news_sm) runs locally in batches. It supplies token offsets, lemmas and contextual parts of speech. `NOUN`, `VERB`, `ADJ` and `ADV` are eligible; auxiliaries, proper nouns and grammatical categories are excluded. A short German exclusion list catches common model mistakes. A main verb such as `haben` can be included when it means “to have” but not when tagged as an auxiliary. Dictionary inflection links and the original spelling are fallbacks for missing headwords. Dictionary tags narrow matching glosses, not sentence classification.

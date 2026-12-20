@@ -13,6 +13,7 @@ import re
 import sqlite3
 import zipfile
 from collections import defaultdict
+from functools import cache
 from pathlib import Path
 from xml.etree import ElementTree as ET
 from xml.parsers.expat import errors as xml_errors
@@ -29,6 +30,32 @@ LIMIT = 60_000_000
 
 def hira(s):
     return ''.join(chr(ord(c)-96) if 'ァ' <= c <= 'ヶ' else c for c in s)
+
+LEVEL_FILES = {'ja': 'jlpt.tsv', 'de': 'cefr-de.tsv'}
+
+
+@cache
+def _level_index(language):
+    path = Path(__file__).parent / 'levels' / LEVEL_FILES[language]
+    index = {}
+    with path.open(encoding='utf-8') as stream:
+        for row in csv.reader(stream, delimiter='\t'):
+            if language == 'ja':
+                word, reading, level = row
+                index[(norm(word), hira(norm(reading)))] = level
+            else:
+                word, level = row
+                index[(norm(word).lower(), '')] = level
+    return index
+
+
+def vocabulary_level(language, word, reading=''):
+    """Return the list's estimated band, never inferring a level from frequency."""
+    if language not in LEVEL_FILES:
+        return None
+    key = (norm(word), hira(norm(reading))) if language == 'ja' else (norm(word).lower(), '')
+    return _level_index(language).get(key)
+
 
 def local(tag):
     return tag.rsplit('}', 1)[-1]
@@ -344,6 +371,7 @@ def mine(sentences, db, tokenizer, known, source, min_count=1, parts_of_speech=N
                     for val in values:
                         if val not in defs[lang]: defs[lang].append(val)
             results[key] = {'word':word, 'reading':reading, 'definitions':dict(defs), 'pos':pos,
+                            'level':vocabulary_level(language, word, reading),
                             'sentence':sentence, 'surface':sentence[start:end], 'start':start, 'end':end,
                             'location':location, 'source':source, 'count':1, 'language':language,
                             'dictionary':' · '.join(credits), 'ambiguity':len({x['reading'] for x in matches})>1}

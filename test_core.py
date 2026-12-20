@@ -75,6 +75,14 @@ class Tests(unittest.TestCase):
             cards = core.mine(rows,self.db,self.tokenizer,set(),'a.txt',parts_of_speech=[category])
             self.assertEqual([c['word'] for c in cards], [expected])
 
+    def test_jlpt_levels(self):
+        self.assertEqual(core.vocabulary_level('ja','曖昧','アイマイ'), 'N2')
+        self.assertEqual(core.vocabulary_level('ja','あいまい','あいまい'), 'N2')
+        self.assertEqual(core.vocabulary_level('ja','人気','にんき'), 'N3')
+        self.assertIsNone(core.vocabulary_level('ja','人気','ひとけ'))
+        cards = core.mine([('食べた。','1'), ('食べる。','2')], self.db, self.tokenizer, set(), 'a.txt')
+        self.assertEqual((cards[0]['level'], cards[0]['count'], cards[0]['sentence']), ('N5', 2, '食べた。'))
+
     def test_first_japanese_example(self):
         cards=core.mine([('突然。','1'),('それから間もなく彼は突然立ち上がった。','2')],
                         self.db,self.tokenizer,set(),'book.epub',2)
@@ -176,6 +184,14 @@ class YomitanTests(unittest.TestCase):
             self.assertEqual(adv[0]['definitions']['eng'], ['quickly'])
             self.assertEqual(adv[0]['start'], sentences[-1][0].rindex('schnell'))
 
+    def test_cefr_levels(self):
+        self.assertEqual(core.vocabulary_level('de', 'Bischof'), 'C1')
+        self.assertEqual(core.vocabulary_level('de', 'bischof'), 'C1')
+        self.assertIsNone(core.vocabulary_level('de', 'NichtImWortschatz123'))
+        self.assertIsNone(core.vocabulary_level('fr', 'Bischof'))
+        self.assertEqual(set(core._level_index('de').values()), {'A1','A2','B1','B2','C1','C2'})
+        self.assertEqual(set(core._level_index('ja').values()), {'N1','N2','N3','N4','N5'})
+
     def test_german_first_cue_and_export(self):
         rows=[term('gehen',{'type':'text','text':'to go'},tags='v'),
               term('gingen',['gehen',['past']]),term('Haus','house'),term('Habe','possessions'),
@@ -192,6 +208,7 @@ class YomitanTests(unittest.TestCase):
         self.assertEqual(len(cards),1)
         c=cards[0]
         self.assertEqual((c['word'],c['surface'],c['count']),('gehen','gingen',2))
+        self.assertEqual(c['level'],'A1')
         self.assertEqual((c['sentence'],c['location']),('Wir gingen nach Hause.','00:00:01,000'))
         tsv=core.export_tsv(cards,['eng']).decode()
         self.assertIn('Wir <b>gingen</b> nach Hause.',tsv)

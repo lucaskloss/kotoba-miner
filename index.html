@@ -100,6 +100,11 @@ dialog{background:var(--surface)}
 <div><label class="field" for="minCount">Minimum occurrences</label><select id="minCount" class="input"><option value="1">1 — all unfamiliar words</option><option value="2">2 or more</option><option value="3">3 or more</option><option value="5">5 or more</option><option value="10">10 or more</option></select></div><p class="hint" id="filterHint"></p></details>
 <hr class="line"><div><label class="field" for="deckName">Anki deck name</label><input class="input" id="deckName" value="Japanese · Reading"><div class="row" style="margin-top:10px"><button id="apkg" class="primary" disabled>Export APKG</button><button id="tsv" disabled>TSV</button></div></div></aside>
 <section class="panel"><h2>Vocabulary review</h2><div class="stats"><div class="stat"><strong id="total">0</strong><span>Words found</span></div><div class="stat"><strong id="selected">0</strong><span>Selected cards</span></div><div class="stat"><strong id="sentences">0</strong><span>Source sentences</span></div></div>
+<div class="row" id="levelControls">
+  <label id="levelLabel" for="level" class="field">Vocabulary level</label>
+  <select id="level" class="input" style="width:auto"></select>
+  <span class="hint">Filters review and export. Levels are estimates.</span>
+</div>
 <div class="toolbar"><input id="search" class="input" placeholder="Search words, readings or definitions"><select id="sort" class="input" style="width:auto"><option value="frequency">Most frequent</option><option value="word">Word</option><option value="reading">Reading</option></select><button id="selectAll">Select results</button><button id="deselectAll">Deselect results</button></div>
 <div class="gridhead"><div></div><div>Word</div><div>Definition</div><div>Original sentence</div><div style="text-align:right">Freq.</div></div><div id="results"><div class="empty"><span>詞</span><strong>Your vocabulary will appear here</strong><p>Choose a file and extract unfamiliar words.</p></div></div><div class="foot"><span id="pageInfo" class="hint"></span><div class="row"><button id="prev" disabled>Previous</button><button id="next" disabled>Next</button></div></div></section></div>
 <section id="dictionaryPage" class="panel" hidden><h2 id="dictHeading">Japanese dictionary</h2><form id="lookupForm" class="row"><input id="lookupWord" class="input" style="flex:1" placeholder="Search a Japanese word or kana reading" required><button class="primary">Look up</button></form><div id="lookupResults" class="empty">Search for a word in its dictionary form.</div></section></main>
@@ -120,6 +125,27 @@ const knownKey=()=>language==='ja'?'kotoba-known-v1':`kotoba-known-${language}-v
 let ready=false,cards=[],selected=new Set(),page=0,active=null,flipped=false,sourceSentences=0,busy=false;const perPage=35;
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const key=c=>c.reading?c.word+'|'+c.reading:c.word;
+const levelScales={ja:['N5','N4','N3','N2','N1'],de:['A1','A2','B1','B2','C1','C2']};
+function updateLevels(){
+  const scale=levelScales[language];
+  $('levelControls').hidden=!scale;
+  const current=$('level').value;
+  $('level').replaceChildren(new Option(`All levels (${cards.length})`,''));
+  if(!scale)return;
+  $('levelLabel').textContent=language==='ja'?'JLPT level':'CEFR level';
+  const counts=new Map();
+  for(const c of cards)counts.set(c.level,(counts.get(c.level)||0)+1);
+  for(const level of [...scale,null]){
+    $('level').add(new Option(`${level||'Unlisted'} (${counts.get(level)||0})`,level||'unlisted'));
+  }
+  $('level').value=current;
+}
+function levelCards(){
+  const level=$('level').value;
+  return level?cards.filter(c=>(c.level||'unlisted')===level):cards;
+}
+const exportCards=()=>levelCards().filter(c=>selected.has(key(c)));
+$('level').onchange=()=>{page=0;render()};
 const getLanguages=()=>[...document.querySelectorAll('#langs input:checked')].map(x=>x.value);
 function msg(text,error=false){$('message').hidden=!text;$('message').textContent=text;$('message').classList.toggle('error',error)}
 function setBusy(v){busy=v;buttons()}
@@ -133,7 +159,10 @@ function buttons(){
   $('typeHint').textContent=hasTypes?(language==='ja'?'SudachiPy identifies word types and readings.':'spaCy identifies word types in each sentence, even without dictionary tags.'):'Select at least one word type.';
   $('mine').disabled=busy||!ready||!hasTypes||!($('sourceFile').files.length||$('sourceText').value.trim());
   $('trySample').disabled=busy||!ready||!hasTypes;
-  $('apkg').disabled=$('tsv').disabled=busy||!selected.size||!getLanguages().length;
+  const selectedCount=exportCards().length;
+  $('selected').textContent=selectedCount.toLocaleString();
+  $('apkg').disabled=$('tsv').disabled=busy||!selectedCount||!getLanguages().length;
+  $('level').disabled=busy||!cards.length;
   for(const id of ['language','sourceFile','sourceText','knownFile','importDict','target']) $(id).disabled=busy;
   document.querySelectorAll('#installed button,#installed input,#lookupForm button,#wordTypes input').forEach(el=>el.disabled=busy);
 }
@@ -174,6 +203,7 @@ async function switchLanguage(){
   const ja=language==='ja';
   setBusy(true);msg('');cards=[];selected.clear();sourceSentences=0;ready=false;active=null;
   $('langs').replaceChildren();$('installed').replaceChildren();$('search').value='';$('sort').value='frequency';
+  $('level').value='';updateLevels();
   $('sourceText').value='';clearFile();$('deckName').value=sourceNames[language]+' · Reading';
   $('jaHelp').hidden=!ja;$('deHelp').hidden=language!=='de';$('dictFile').accept=ja?'.zip,.gz,.xml':'.zip';
   $('dictHeading').textContent=sourceNames[language]+' dictionary';$('lookupWord').value='';
@@ -217,18 +247,18 @@ const toBase64=file=>new Promise((resolve,reject)=>{let r=new FileReader();r.onl
 $('mine').onclick=async()=>{
   const text=$('sourceText').value;
   const file=$('sourceFile').files[0]||new File([text],text===samples[language]?'sample.txt':'pasted.txt',{type:'text/plain'});
-  setBusy(true);msg('Extracting '+sourceNames[language]+' words and looking up dictionary entries…');try{let r=await(await api('/api/mine',{filename:file.name,data:await toBase64(file),known:$('known').value,min_count:Number($('minCount').value),parts_of_speech:getWordTypes()})).json();cards=r.cards;selected=new Set(cards.map(key));sourceSentences=r.sentences;page=0;render();msg('Found '+cards.length.toLocaleString()+' unfamiliar dictionary words. Review meanings and readings before export.')}catch(e){msg(e.message,true)}finally{setBusy(false)}};
+  setBusy(true);msg('Extracting '+sourceNames[language]+' words and looking up dictionary entries…');try{let r=await(await api('/api/mine',{filename:file.name,data:await toBase64(file),known:$('known').value,min_count:Number($('minCount').value),parts_of_speech:getWordTypes()})).json();cards=r.cards;selected=new Set(cards.map(key));sourceSentences=r.sentences;page=0;updateLevels();render();msg('Found '+cards.length.toLocaleString()+' unfamiliar dictionary words. Review meanings and readings before export.')}catch(e){msg(e.message,true)}finally{setBusy(false)}};
 const defs=c=>getLanguages().map(l=>c.definitions[l]?.length?'<div class="defline"><strong>'+esc(langNames[l]||l)+'</strong>'+esc(c.definitions[l].slice(0,4).join('; '))+'</div>':'').join('')||'<span class="hint">No selected-language definition</span>';
 const example=c=>{const text=Array.from(c.sentence);return esc(text.slice(0,c.start).join(''))+'<b>'+esc(c.surface)+'</b>'+esc(text.slice(c.end).join(''))};
-function filtered(){let q=$('search').value.trim().toLowerCase();let x=cards.filter(c=>!q||[c.word,c.reading,c.sentence,...Object.values(c.definitions).flat()].join(' ').toLowerCase().includes(q));let s=$('sort').value;if(s!=='frequency')x.sort((a,b)=>a[s].localeCompare(b[s],language));else x.sort((a,b)=>b.count-a.count||a.word.localeCompare(b.word,language));return x}
-function render(){let x=filtered(), pages=Math.ceil(x.length/perPage);page=Math.max(0,Math.min(page,pages-1));$('total').textContent=cards.length.toLocaleString();$('selected').textContent=selected.size.toLocaleString();$('sentences').textContent=sourceSentences.toLocaleString();$('results').innerHTML=x.length?x.slice(page*perPage,(page+1)*perPage).map(c=>'<div class="item"><input class="check" type="checkbox" aria-label="Select '+esc(c.word)+'" data-key="'+esc(key(c))+'" '+(selected.has(key(c))?'checked':'')+'><div><button class="word open" data-key="'+esc(key(c))+'">'+esc(c.word)+'</button><div class="reading">'+esc(c.reading||c.pos)+(c.ambiguity?' · review reading':'')+'</div></div><div>'+defs(c)+'</div><div class="example">'+example(c)+'<div class="source">'+esc(c.location)+'</div></div><div class="num">'+c.count+'</div></div>').join(''):'<div class="empty">'+(cards.length?'No matching results.':sourceSentences?'No new words found. Check the language, known words and frequency filter.':'Try a sample, paste text or choose a file to get started.')+'</div>';$('pageInfo').textContent=x.length?((page*perPage+1)+'–'+Math.min((page+1)*perPage,x.length)+' of '+x.length):'';$('prev').disabled=page===0;$('next').disabled=page>=pages-1;buttons()}
-$('results').onchange=e=>{if(e.target.matches('.check')){let k=e.target.dataset.key;e.target.checked?selected.add(k):selected.delete(k);$('selected').textContent=selected.size.toLocaleString();buttons()}};
+function filtered(){let q=$('search').value.trim().toLowerCase();let x=levelCards().filter(c=>!q||[c.word,c.reading,c.sentence,...Object.values(c.definitions).flat()].join(' ').toLowerCase().includes(q));let s=$('sort').value;if(s!=='frequency')x.sort((a,b)=>a[s].localeCompare(b[s],language));else x.sort((a,b)=>b.count-a.count||a.word.localeCompare(b.word,language));return x}
+function render(){let x=filtered(), pages=Math.ceil(x.length/perPage);page=Math.max(0,Math.min(page,pages-1));$('total').textContent=levelCards().length.toLocaleString();$('sentences').textContent=sourceSentences.toLocaleString();$('results').innerHTML=x.length?x.slice(page*perPage,(page+1)*perPage).map(c=>'<div class="item"><input class="check" type="checkbox" aria-label="Select '+esc(c.word)+'" data-key="'+esc(key(c))+'" '+(selected.has(key(c))?'checked':'')+'><div><button class="word open" data-key="'+esc(key(c))+'">'+esc(c.word)+'</button><div class="reading">'+esc(c.reading||c.pos)+(c.ambiguity?' · review reading':'')+(levelScales[language]?' · '+esc(c.level||'Unlisted'):'')+'</div></div><div>'+defs(c)+'</div><div class="example">'+example(c)+'<div class="source">'+esc(c.location)+'</div></div><div class="num">'+c.count+'</div></div>').join(''):'<div class="empty">'+(cards.length?'No matching results.':sourceSentences?'No new words found. Check the language, known words and frequency filter.':'Try a sample, paste text or choose a file to get started.')+'</div>';$('pageInfo').textContent=x.length?((page*perPage+1)+'–'+Math.min((page+1)*perPage,x.length)+' of '+x.length):'';$('prev').disabled=page===0;$('next').disabled=page>=pages-1;buttons()}
+$('results').onchange=e=>{if(e.target.matches('.check')){let k=e.target.dataset.key;e.target.checked?selected.add(k):selected.delete(k);buttons()}};
 $('results').onclick=e=>{if(e.target.matches('.open'))openDetail(cards.find(c=>key(c)===e.target.dataset.key))};
 $('search').oninput=()=>{page=0;render()};$('sort').onchange=()=>{page=0;render()};$('prev').onclick=()=>{page--;render()};$('next').onclick=()=>{page++;render()};$('selectAll').onclick=()=>{filtered().forEach(c=>selected.add(key(c)));render()};$('deselectAll').onclick=()=>{filtered().forEach(c=>selected.delete(key(c)));render()};
 function showPreview(){let c=active;if(!c)return;$('preview').innerHTML='<div class="jword">'+esc(c.word)+'</div><div class="sentence">'+example(c)+'</div>'+(flipped?'<div class="answer"><div style="font-size:23px">'+esc(c.reading)+'</div>'+defs(c)+'</div>':'')}
 function openDetail(c){active=c;flipped=false;showPreview();$('editor').innerHTML=getLanguages().map(l=>'<label class="field">'+esc(langNames[l]||l)+'</label><textarea data-lang="'+esc(l)+'" style="min-height:50px">'+esc((c.definitions[l]||[]).join('\n'))+'</textarea>').join('');$('detailSource').textContent=c.source+' · '+c.location+' · '+c.dictionary;$('detail').showModal()}
-$('preview').onclick=()=>{flipped=!flipped;showPreview()};$('preview').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();flipped=!flipped;showPreview()}};$('closeDetail').onclick=()=>$('detail').close();$('saveEdit').onclick=()=>{document.querySelectorAll('#editor textarea').forEach(t=>active.definitions[t.dataset.lang]=t.value.split('\n').map(s=>s.trim()).filter(Boolean));render();flipped=true;showPreview()};$('markKnown').onclick=()=>{let k=key(active);$('known').value=[...new Set([...knownValues(),k])].join('\n');saveKnown();cards=cards.filter(c=>key(c)!==k);selected.delete(k);$('detail').close();render()};
-async function download(fmt){setBusy(true);msg('Creating your Anki export…');try{let res=await api('/api/export',{cards:cards.filter(c=>selected.has(key(c))),languages:getLanguages(),format:fmt,deck_name:$('deckName').value});let blob=await res.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='kotoba-deck.'+fmt;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);msg('Exported '+selected.size+' cards. Open the downloaded file in Anki.')}catch(e){msg(e.message,true)}finally{setBusy(false)}}
+$('preview').onclick=()=>{flipped=!flipped;showPreview()};$('preview').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();flipped=!flipped;showPreview()}};$('closeDetail').onclick=()=>$('detail').close();$('saveEdit').onclick=()=>{document.querySelectorAll('#editor textarea').forEach(t=>active.definitions[t.dataset.lang]=t.value.split('\n').map(s=>s.trim()).filter(Boolean));render();flipped=true;showPreview()};$('markKnown').onclick=()=>{let k=key(active);$('known').value=[...new Set([...knownValues(),k])].join('\n');saveKnown();cards=cards.filter(c=>key(c)!==k);selected.delete(k);$('detail').close();updateLevels();render()};
+async function download(fmt){const batch=exportCards();setBusy(true);msg('Creating your Anki export…');try{let res=await api('/api/export',{cards:batch,languages:getLanguages(),format:fmt,deck_name:$('deckName').value});let blob=await res.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='kotoba-deck.'+fmt;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);msg('Exported '+batch.length+' cards. Open the downloaded file in Anki.')}catch(e){msg(e.message,true)}finally{setBusy(false)}}
 $('apkg').onclick=()=>download('apkg');$('tsv').onclick=()=>download('tsv');
 function tab(dict){$('minePage').hidden=dict;$('dictionaryPage').hidden=!dict;$('mineTab').classList.toggle('active',!dict);$('dictionaryTab').classList.toggle('active',dict)}
 $('mineTab').onclick=()=>tab(false);$('dictionaryTab').onclick=()=>tab(true);
