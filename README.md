@@ -12,7 +12,7 @@ uv run app.py
 
 Or double-click `start.command` in Finder. `uv` manages Python (3.10–3.14), `.venv` and the dependencies in `pyproject.toml` and `uv.lock`. The first run needs internet access to install missing dependencies, including the German spaCy model from the official spaCy GitHub releases. `uv sync --locked` can install these ahead of time. No separate model download command, frontend build or server is needed. Text analysis runs locally.
 
-The app opens http://127.0.0.1:8765. Select Japanese or German and click **Try a sample** to run the full extraction, or paste your own sentences and click **Extract vocabulary**. If no dictionary is enabled, follow the instructions below. Click a word in the results to preview the card. Use the server URL, not `index.html` directly.
+The app picks an available local port, prints the URL (for example, `http://127.0.0.1:54321`), and opens it in your browser. Select Japanese or German and click **Try a sample** to run the full extraction, or paste your own sentences and click **Extract vocabulary**. If no dictionary is enabled, follow the instructions below. Click a word in the results to preview the card. Use the server URL, not `index.html` directly.
 
 Leave Terminal open while testing. Press Ctrl+C to stop. Use `uv run app.py --no-browser --port 8766` for a different port without launching a browser. This server is for private localhost use only.
 

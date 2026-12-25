@@ -118,11 +118,11 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
-    parser.add_argument("--port",type=int,default=8765)
+    parser.add_argument("--port",type=int,default=0)
     parser.add_argument("--no-browser",action="store_true")
     opts=parser.parse_args()
     server=ThreadingHTTPServer(("127.0.0.1",opts.port),Handler)
-    url=f"http://127.0.0.1:{opts.port}"
+    url=f"http://127.0.0.1:{server.server_port}"
     print(f"Kotoba Miner — {url}\nKeep this window open. Press Ctrl+C to stop.",flush=True)
     if not opts.no_browser: threading.Timer(.5,lambda:webbrowser.open(url)).start()
     try: server.serve_forever()
