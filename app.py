@@ -59,7 +59,7 @@ class Handler(BaseHTTPRequestHandler):
         if n<0 or n>MAX_BODY: raise ValueError("File or request is too large (100 MB encoded maximum).")
         return self.rfile.read(n)
     def do_POST(self):
-        if not self.valid_host() or self.headers.get("X-Kotoba-Local")!="1":
+        if not self.valid_host() or self.headers.get("X-Hon-Local")!="1":
             return self.send({"error":"Local app requests only."},403)
         origin=self.headers.get("Origin")
         if origin and origin not in {f'http://{host}' for host in self.local_hosts}:
@@ -103,12 +103,16 @@ class Handler(BaseHTTPRequestHandler):
             if path=="/api/export":
                 cards=req["cards"]; langs=req["languages"]
                 if not cards or not langs: raise ValueError("Select at least one card and language.")
+                raw_max = req.get("max_sentence")
+                max_sentence = None if raw_max in (None, "", 0) else int(raw_max)
+                if max_sentence is not None and max_sentence < 1:
+                    raise ValueError("Sentence limit must be a positive number.")
                 if req.get("format")=="tsv":
-                    return self.send(core.export_tsv(cards,langs),mime="text/tab-separated-values; charset=utf-8",filename="kotoba-deck.tsv")
+                    return self.send(core.export_tsv(cards,langs,max_sentence),mime="text/tab-separated-values; charset=utf-8",filename="hon-deck.tsv")
                 with tempfile.TemporaryDirectory() as t:
                     target=pathlib.Path(t)/"deck.apkg"
-                    core.export_apkg(cards,langs,req.get("deck_name","Kotoba Miner").strip()[:120] or "Kotoba Miner",target)
-                    return self.send(target.read_bytes(),mime="application/octet-stream",filename="kotoba-deck.apkg")
+                    core.export_apkg(cards,langs,req.get("deck_name","Hon Miner").strip()[:120] or "Hon Miner",target,max_sentence)
+                    return self.send(target.read_bytes(),mime="application/octet-stream",filename="hon-deck.apkg")
             return self.send({"error":"Unknown request."},404)
         except (KeyError,TypeError,ValueError,UnicodeError,core.ET.ParseError,core.zipfile.BadZipFile,OSError,EOFError,sqlite3.Error) as e:
             return self.send({"error":str(e)},400)
@@ -123,7 +127,7 @@ if __name__=="__main__":
     opts=parser.parse_args()
     server=ThreadingHTTPServer(("127.0.0.1",opts.port),Handler)
     url=f"http://127.0.0.1:{server.server_port}"
-    print(f"Kotoba Miner — {url}\nKeep this window open. Press Ctrl+C to stop.",flush=True)
+    print(f"Hon Miner — {url}\nKeep this window open. Press Ctrl+C to stop.",flush=True)
     if not opts.no_browser: threading.Timer(.5,lambda:webbrowser.open(url)).start()
     try: server.serve_forever()
     except KeyboardInterrupt: pass

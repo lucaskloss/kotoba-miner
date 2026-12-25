@@ -377,10 +377,66 @@ def mine(sentences, db, tokenizer, known, source, min_count=1, parts_of_speech=N
                             'dictionary':' · '.join(credits), 'ambiguity':len({x['reading'] for x in matches})>1}
     return sorted((v for v in results.values() if v["count"]>=min_count),key=lambda v:(-v["count"],v["word"],v["reading"]))
 
-def fields(card,languages):
+def truncate_sentence(sentence, start, end, max_length=None, language='ja'):
+    """Trim a long sentence around [start, end], returning (text, new_start, new_end).
+
+    Uses words for spaced languages and characters for Japanese. Tries keeping
+    the beginning first, then the end, then a symmetric window around the target.
+    """
+    if not max_length or max_length <= 0 or not (0 <= start <= end <= len(sentence)):
+        return sentence, start, end
+    if language == 'ja':
+        if len(sentence) <= max_length:
+            return sentence, start, end
+        target_len = end - start
+        if target_len >= max_length:
+            win_start, win_end = start, end
+        elif end <= max_length:
+            win_start, win_end = 0, max_length
+        elif start >= len(sentence) - max_length:
+            win_start, win_end = len(sentence) - max_length, len(sentence)
+        else:
+            remaining = max_length - target_len
+            before = remaining // 2
+            win_start = start - before
+            win_end = end + (remaining - before)
+        prefix = '…' if win_start > 0 else ''
+        suffix = '…' if win_end < len(sentence) else ''
+        trimmed = prefix + sentence[win_start:win_end] + suffix
+        return trimmed, len(prefix) + (start - win_start), len(prefix) + (end - win_start)
+
+    spans = [(m.start(), m.end()) for m in re.finditer(r'\S+', sentence)]
+    total = len(spans)
+    if total <= max_length:
+        return sentence, start, end
+    target_lo = next((i for i, (s, e) in enumerate(spans) if e > start), 0)
+    target_hi = next((i for i in range(total - 1, -1, -1) if spans[i][0] < end), target_lo)
+    if target_hi < target_lo:
+        target_hi = target_lo
+    target_words = target_hi - target_lo + 1
+    if target_words >= max_length:
+        lo, hi = target_lo, target_hi + 1
+    elif target_hi < max_length:
+        lo, hi = 0, max_length
+    elif target_lo >= total - max_length:
+        lo, hi = total - max_length, total
+    else:
+        remaining = max_length - target_words
+        before = remaining // 2
+        lo = target_lo - before
+        hi = target_hi + 1 + (remaining - before)
+    char_start, char_end = spans[lo][0], spans[hi - 1][1]
+    prefix = '… ' if lo > 0 else ''
+    suffix = ' …' if hi < total else ''
+    trimmed = prefix + sentence[char_start:char_end] + suffix
+    return trimmed, len(prefix) + (start - char_start), len(prefix) + (end - char_start)
+
+
+def fields(card,languages,max_sentence=None):
     esc=lambda x:html.escape(str(x))
     sentence=card["sentence"]; a=card["start"]; b=card["end"]
     if not (0<=a<=b<=len(sentence)): a=b=0
+    sentence, a, b = truncate_sentence(sentence, a, b, max_sentence, card.get('language', 'ja'))
     example=esc(sentence[:a])+"<b>"+esc(sentence[a:b])+"</b>"+esc(sentence[b:])
     defs=[]
     for lang in languages:
@@ -389,20 +445,20 @@ def fields(card,languages):
     if not defs: defs=["No dictionary definition for selected languages."]
     return [esc(card["word"]),esc(card["reading"]),"<br>".join(defs),example,esc(card["pos"]),esc(card["source"]+" · "+card["location"]),str(card["count"]),esc(card.get('dictionary', JMDICT))]
 
-def export_tsv(cards,languages):
+def export_tsv(cards,languages,max_sentence=None):
     buf=io.StringIO(newline="")
     buf.write("#separator:tab\n#html:true\n#columns:Word\tReading\tDefinition\tSentence\tPart of speech\tSource\tOccurrences\tDictionary\n")
     w=csv.writer(buf,delimiter="\t",lineterminator="\n")
-    for card in cards: w.writerow(fields(card,languages))
+    for card in cards: w.writerow(fields(card,languages,max_sentence))
     return buf.getvalue().encode("utf-8")
 
-def export_apkg(cards,languages,deck_name,path):
+def export_apkg(cards,languages,deck_name,path,max_sentence=None):
     import genanki
     language = cards[0].get('language', 'ja')
     config = LANGUAGES[language]
     guid_prefix = 'kotoba-miner' if language == 'ja' else f'kotoba-miner-{language}'
-    model=genanki.Model(config.note_type_id, f'Kotoba Miner · {config.name}',fields=[{"name":x} for x in ["Word","Reading","Definition","Sentence","Part of speech","Source","Occurrences","Dictionary"]],templates=[{"name":"Vocabulary","qfmt":"<div class=word>{{Word}}</div><div class=sentence>{{Sentence}}</div>","afmt":"{{FrontSide}}<hr id=answer><div class=reading>{{Reading}}</div><div class=defs>{{Definition}}</div><div class=meta>{{Part of speech}} · {{Source}} · ×{{Occurrences}}<br>{{Dictionary}}</div>"}],css=".card{font-family:Arial,sans-serif;font-size:20px;text-align:center;padding:24px}.word{font-size:42px;font-weight:600;margin:12px}.sentence{font-size:23px;line-height:1.6;margin:18px}.sentence b{color:#537cbf}.reading{font-size:26px;margin:12px}.defs{line-height:1.6}.meta{font-size:12px;opacity:.7;margin-top:18px}")
+    model=genanki.Model(config.note_type_id, f'Hon Miner · {config.name}',fields=[{"name":x} for x in ["Word","Reading","Definition","Sentence","Part of speech","Source","Occurrences","Dictionary"]],templates=[{"name":"Vocabulary","qfmt":"<div class=word>{{Word}}</div><div class=sentence>{{Sentence}}</div>","afmt":"{{FrontSide}}<hr id=answer><div class=reading>{{Reading}}</div><div class=defs>{{Definition}}</div><div class=meta>{{Part of speech}} · {{Source}} · ×{{Occurrences}}<br>{{Dictionary}}</div>"}],css=".card{font-family:Arial,sans-serif;font-size:20px;text-align:center;padding:24px}.word{font-size:42px;font-weight:600;margin:12px}.sentence{font-size:23px;line-height:1.6;margin:18px}.sentence b{color:#537cbf}.reading{font-size:26px;margin:12px}.defs{line-height:1.6}.meta{font-size:12px;opacity:.7;margin-top:18px}")
     deck=genanki.Deck(int.from_bytes(hashlib.sha256(deck_name.encode()).digest()[:4],"big") & 0x7fffffff or 1,deck_name)
     for card in cards:
-        deck.add_note(genanki.Note(model=model,fields=fields(card,languages),guid=genanki.guid_for(guid_prefix,card["word"],card["reading"])))
+        deck.add_note(genanki.Note(model=model,fields=fields(card,languages,max_sentence),guid=genanki.guid_for(guid_prefix,card["word"],card["reading"])))
     genanki.Package(deck).write_to_file(str(path))

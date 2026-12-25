@@ -1,5 +1,5 @@
 [project]
-name = "kotoba-miner"
+name = "hon-miner"
 version = "0.1.0"
 description = "Mine Japanese and German vocabulary from books and subtitles for Anki."
 requires-python = ">=3.10,<3.15"

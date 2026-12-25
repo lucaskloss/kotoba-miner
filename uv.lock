@@ -549,7 +549,7 @@ wheels = [
 ]
 
 [[package]]
-name = "kotoba-miner"
+name = "hon-miner"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

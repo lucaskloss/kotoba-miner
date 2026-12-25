@@ -49,7 +49,7 @@ def spacy_pipeline(language):
     try:
         return spacy.load(model, exclude=['parser', 'ner'])
     except OSError as exc:
-        raise ValueError(f'Cannot load {model}. Run uv sync --locked and restart Kotoba Miner.') from exc
+        raise ValueError(f'Cannot load {model}. Run uv sync --locked and restart Hon Miner.') from exc
 
 
 def _japanese_tokens(sentence, tokenizer, parts):

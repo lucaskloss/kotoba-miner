@@ -271,4 +271,62 @@ class YomitanTests(unittest.TestCase):
         self.assertEqual(dictionaries.status(self.data,'de')['count'],1)
 
 
+class TruncateSentenceTests(unittest.TestCase):
+    def test_german_word_truncation(self):
+        words = ['eins', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun', 'zehn']
+        sentence = ' '.join(words)
+
+        # Within limit -> unchanged
+        self.assertEqual(core.truncate_sentence(sentence, 0, 4, 10, 'de'), (sentence, 0, 4))
+        self.assertEqual(core.truncate_sentence(sentence, 0, 4, None, 'de'), (sentence, 0, 4))
+
+        # Case 1: Beginning fits ('zwei' is word index 1)
+        start = sentence.index('zwei')
+        text, a, b = core.truncate_sentence(sentence, start, start + 4, 5, 'de')
+        self.assertEqual(text, 'eins zwei drei vier fünf …')
+        self.assertEqual(text[a:b], 'zwei')
+
+        # Case 2: End fits ('neun' is word index 8)
+        start = sentence.index('neun')
+        text, a, b = core.truncate_sentence(sentence, start, start + 4, 5, 'de')
+        self.assertEqual(text, '… sechs sieben acht neun zehn')
+        self.assertEqual(text[a:b], 'neun')
+
+        # Case 3: Both sides too long ('sechs' is word index 5)
+        sentence11 = ' '.join(words + ['elf'])
+        start = sentence11.index('sechs')
+        text, a, b = core.truncate_sentence(sentence11, start, start + 5, 5, 'de')
+        self.assertEqual(text, '… vier fünf sechs sieben acht …')
+        self.assertEqual(text[a:b], 'sechs')
+
+    def test_japanese_char_truncation(self):
+        sentence = 'あいうえおかきくけこさしすせそたちつてと'
+        # Beginning fits
+        text, a, b = core.truncate_sentence(sentence, 2, 4, 8, 'ja')
+        self.assertEqual(text, 'あいうえおかきく…')
+        self.assertEqual(text[a:b], 'うえ')
+
+        # End fits
+        text, a, b = core.truncate_sentence(sentence, 16, 18, 8, 'ja')
+        self.assertEqual(text, '…すせそたちつてと')
+        self.assertEqual(text[a:b], 'ちつ')
+
+        # Middle (symmetric)
+        text, a, b = core.truncate_sentence(sentence, 9, 11, 6, 'ja')
+        self.assertEqual(text, '…くけこさしす…')
+        self.assertEqual(text[a:b], 'こさ')
+
+    def test_export_tsv_truncates(self):
+        sentence = 'eins zwei drei vier fünf sechs sieben acht neun zehn'
+        start = sentence.index('zwei')
+        card = {
+            'word': 'zwei', 'reading': '', 'definitions': {'eng': ['two']},
+            'pos': 'noun', 'sentence': sentence, 'start': start, 'end': start + 4,
+            'source': 'book.epub', 'location': 'Chapter 1', 'count': 1, 'language': 'de',
+        }
+        tsv = core.export_tsv([card], ['eng'], max_sentence=4).decode('utf-8')
+        self.assertIn('eins <b>zwei</b> drei vier …', tsv)
+        self.assertNotIn('zehn', tsv)
+
+
 if __name__=='__main__': unittest.main()
