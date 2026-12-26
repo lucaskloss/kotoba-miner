@@ -1,3 +1,5 @@
+![Hon Miner — Mine vocabulary from books and subtitles into Anki decks](social-preview.png)
+
 # Hon Miner — Japanese and German vocabulary to Anki
 
 Mine unfamiliar words from EPUB, SRT or TXT files. Each card shows the dictionary form and highlights the word **in its first sentence**, even if a later example is shorter. The answer includes local dictionary definitions, a Japanese reading where available, source location, occurrence count and dictionary credit. No accounts, online translation or Anki connection required.
